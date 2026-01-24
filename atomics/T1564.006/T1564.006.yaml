@@ -146,3 +146,46 @@ atomic_tests:
     cleanup_command: |-
       Stop-VM $VM -Force
       Remove-VM $VM -Force
+- name: Execute Windows Sandbox
+  auto_generated_guid: 5d096650-a038-42c5-863c-c0a16637513b
+  description: |
+    Starts Windows Sandbox with a custom configuration file.
+    This technique can be used to run malicious code in an isolated environment to evade host-based detections.
+    Reference: https://github.com/keepwatch/techniques/blob/main/reports/trr0000/win/README.md
+  supported_platforms:
+  - windows
+  input_arguments:
+    wsb_file:
+      description: Path to the Windows Sandbox configuration file
+      type: path
+      default: PathToAtomicsFolder\T1564.006\bin\sandbox.wsb
+    sandbox_exe:
+      description: Path to Windows Sandbox executable
+      type: string
+      default: C:\Windows\System32\WindowsSandbox.exe
+  dependency_executor_name: powershell
+  dependencies:
+  - description: |
+      Windows Sandbox feature must be enabled
+    prereq_command: |
+      if ((Get-WindowsOptionalFeature -Online -FeatureName "Containers-DisposableClientVM").State -eq "Enabled") {exit 0} else {exit 1}
+    get_prereq_command: |
+      Enable-WindowsOptionalFeature -FeatureName "Containers-DisposableClientVM" -All -Online -NoRestart
+      Write-Host "Please restart your computer to enable Windows Sandbox."
+  executor:
+    name: powershell
+    elevation_required: true
+    command: |
+      $wsbContent = @"
+      <Configuration>
+        <LogonCommand>
+          <Command>cmd.exe</Command>
+        </LogonCommand>
+      </Configuration>
+      "@
+      $wsbFile = "#{wsb_file}"
+      New-Item -ItemType File -Force -Path $wsbFile -Value $wsbContent | Out-Null
+      Start-Process -FilePath "#{sandbox_exe}" -ArgumentList $wsbFile
+    cleanup_command: |
+      Stop-Process -Name "WindowsSandbox" -ErrorAction SilentlyContinue
+      Remove-Item "#{wsb_file}" -ErrorAction SilentlyContinue
